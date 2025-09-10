@@ -1,0 +1,111 @@
+// This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+
+//@version=5
+indicator("Cumulative Delta Volume", "CDV", overlay=false, max_labels_count=500)
+
+// ─── Inputs ───────────────────────────────────────────────────────────────────
+linestyle = input.string("Candle", "Style", options=["Candle", "Line"])
+hacandle  = input.bool(true, "Heikin Ashi Candles?")
+
+showma1 = input.bool(false, "SMA 1", inline="ma1")
+ma1len  = input.int(50, "", minval=1, inline="ma1")
+ma1col  = input.color(color.lime, "", inline="ma1")
+
+showma2 = input.bool(false, "SMA 2", inline="ma2")
+ma2len  = input.int(200, "", minval=1, inline="ma2")
+ma2col  = input.color(color.red, "", inline="ma2")
+
+showema1 = input.bool(false, "EMA 1", inline="ema1")
+ema1len  = input.int(50, "", minval=1, inline="ema1")
+ema1col  = input.color(color.lime, "", inline="ema1")
+
+showema2 = input.bool(false, "EMA 2", inline="ema2")
+ema2len  = input.int(200, "", minval=1, inline="ema2")
+ema2col  = input.color(color.red, "", inline="ema2")
+
+colorup   = input.color(color.lime, "Body", inline="bcol")
+colordown = input.color(color.red, "", inline="bcol")
+
+bcolup    = input.color(#74e05e, "Border", inline="bocol")
+bcoldown  = input.color(#ffad7d, "", inline="bocol")
+
+wcolup    = input.color(#b5b5b8, "Wicks", inline="wcol")
+wcoldown  = input.color(#b5b5b8, "", inline="wcol")
+
+// ─── Core Delta Calculation ───────────────────────────────────────────────────
+tw   = high - math.max(open, close)
+bw   = math.min(open, close) - low
+body = math.abs(close - open)
+
+_rate(cond) =>
+    ret = 0.5 * (tw + bw + (cond ? 2 * body : 0)) / (tw + bw + body)
+    ret := nz(ret) == 0 ? 0.5 : ret
+    ret
+
+deltaup   = volume * _rate(open <= close)
+deltadown = volume * _rate(open > close)
+delta     = close >= open ? deltaup : -deltadown
+cumdelta  = ta.cum(delta)
+
+// ─── Candle/Line Mode ─────────────────────────────────────────────────────────
+var float ctl = na
+var float o   = na
+var float h   = na
+var float l   = na
+var float c   = na
+
+if linestyle == "Candle"
+    o := cumdelta[1]
+    h := math.max(cumdelta, cumdelta[1])
+    l := math.min(cumdelta, cumdelta[1])
+    c := cumdelta
+    ctl := na
+else
+    ctl := cumdelta
+
+plot(ctl, title="CDV Line", color=color.blue, linewidth=2)
+
+// ─── Heikin Ashi Option ───────────────────────────────────────────────────────
+var float haclose = na
+var float haopen  = na
+var float hahigh  = na
+var float halow   = na
+
+haclose := (o + h + l + c) / 4
+haopen  := na(haopen[1]) ? (o + c) / 2 : (haopen[1] + haclose[1]) / 2
+hahigh  := math.max(h, math.max(haopen, haclose))
+halow   := math.min(l, math.min(haopen, haclose))
+
+c_ = hacandle ? haclose : c
+o_ = hacandle ? haopen  : o
+h_ = hacandle ? hahigh  : h
+l_ = hacandle ? halow   : l
+
+plotcandle(o_, h_, l_, c_, title="CDV Candles",
+     color=o_ <= c_ ? colorup : colordown,
+     bordercolor=o_ <= c_ ? bcolup : bcoldown,
+     wickcolor=o_ <= c_ ? wcolup : wcoldown)
+
+// ─── Moving Averages ──────────────────────────────────────────────────────────
+plot(showma1  and linestyle == "Candle" ? ta.sma(c_, ma1len)  : na, title="SMA 1", color=ma1col)
+plot(showma2  and linestyle == "Candle" ? ta.sma(c_, ma2len)  : na, title="SMA 2", color=ma2col)
+plot(showema1 and linestyle == "Candle" ? ta.ema(c_, ema1len) : na, title="EMA 1", color=ema1col)
+plot(showema2 and linestyle == "Candle" ? ta.ema(c_, ema2len) : na, title="EMA 2", color=ema2col)
+
+
+// ─── Moving Averages with Dynamic Color ───────────────────────────────────────
+ma1 = ta.sma(c_, ma1len)
+ma2 = ta.sma(c_, ma2len)
+ema1 = ta.ema(c_, ema1len)
+ema2 = ta.ema(c_, ema2len)
+
+// Color logic: green if candle close above MA, red if below
+ma1ColorDyn  = c_ > ma1  ? color.lime : color.red
+ma2ColorDyn  = c_ > ma2  ? color.lime : color.red
+ema1ColorDyn = c_ > ema1 ? color.lime : color.red
+ema2ColorDyn = c_ > ema2 ? color.lime : color.red
+
+plot(showma1  and linestyle == "Candle" ? ma1  : na, title="SMA 1", color=ma1ColorDyn, linewidth=2)
+plot(showma2  and linestyle == "Candle" ? ma2  : na, title="SMA 2", color=ma2ColorDyn, linewidth=2)
+plot(showema1 and linestyle == "Candle" ? ema1 : na, title="EMA 1", color=ema1ColorDyn, linewidth=2)
+plot(showema2 and linestyle == "Candle" ? ema2 : na, title="EMA 2", color=ema2ColorDyn, linewidth=2)
